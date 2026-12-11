@@ -61,7 +61,7 @@ def example2():
 def dyck_to_nakayama(x):
     """
     x is a Dyckword, return the associated Nakayama algebra as a QPA algebra. 
-    Requires the gap package QPA.
+    Requires the gap package QPA. Don't need it for the rest of the article
     """
     libgap.eval('LoadPackage("QPA")')
     calc = [i+2 for i in x.to_area_sequence()]
@@ -85,27 +85,6 @@ def dyck_to_kupish(d):
     calc = calc+[1]
     return calc
 
-def independent_relations(c):
-    """Genuinely independent minimal relations (i, r_i): filters out any
-    (i, r_i) implied by another relation (j, r_j) with i<j<r_i and r_j<=r_i,
-    since p(i,r_i) = p(i,j)*p(j,r_i) is then automatically zero."""
-    n = len(c)
-    r = {i: i + c[i-1] for i in range(1, n+1) if i + c[i-1] <= n}
-    return {i: ri for i, ri in r.items()
-            if not any(i < j < ri and r.get(j, 10**9) <= ri for j in r)}
-def kupish_to_relations(c):
-    """Kupisch series -> minimal (independent) relations, as (start, end) tuples."""
-    n = len(c)
-    r = [i + c[i-1] for i in range(1, n+1)]
-    relations = set()
-    for i in range(1, n+1):
-        ri = r[i-1]
-        if ri > n:
-            continue
-        r_next = r[i] if i < n else n + 1
-        if ri < r_next:
-            relations.add((i, ri))
-    return relations
 def dyck_to_cartan(d):
     """Cartan matrix C of the Nakayama algebra associated to Dyck path d.
     C[i][j] = dim Hom(P_{j+1}, P_{i+1}) = 1 iff j+1 <= i+1 <= r_{j+1}-1."""
@@ -162,7 +141,7 @@ def dyck_to_relations(d):
     return kupish_to_relations(dyck_to_kupish(d))
 def list_left_mutations(d):
     """
-    retourne la liste des relations (s,t) telles que il y a une relation qui commence en s-1 et pas de relation qui commence en t-1.
+    return the list of relations (s,t) such that there is a relation starting at s-1 but no relation starting at t-1
     """
     C = dyck_to_kupish(d)
     relations = kupish_to_relations(C)
@@ -175,7 +154,7 @@ def list_left_mutations(d):
     return res
 def list_right_mutations(d):
     """
-    notion dualle: (s,t) avec une relation qui termine en t+1 et pas de relation qui se termine en s+1
+    dual of the previous
     """
     C = dyck_to_kupish(d)
     relations = kupish_to_relations(C)
@@ -213,7 +192,7 @@ def left_mutation(d,r):
     return kupish_to_dyck(Cm)
 def right_mutation(d,r):
     """
-    dualle de la fonction précédente. r est supposée admissible, pas de verif. 
+    dualle of the previous.  
     """
     C = dyck_to_kupish(d)
     n = len(C)
@@ -238,6 +217,11 @@ def right_mutation(d,r):
 def all_mutations(n):
     """
     return all the dyck paths obtained by iterative left or right mutations from d.
+    sage: all_mutations(4)
+    Graph on 14 vertices
+    sage: G = all_mutations(5)
+    sage: len(G.connected_components())
+    12
     """
     edges = set()
     for d in DyckWords(n):
@@ -260,15 +244,6 @@ def all_mutations(n):
                     new.append(calc)
     G = Graph([DyckWords(n),[tuple(e) for e in edges]], format = 'vertices_and_edges', multiedges=False)
     return G
-def cc_coxeter(n):
-    """
-    return one coxeter matrix of each connected component of the graph = all_mutations(n)
-    goal use julia to check if they are pairwise not conjugated 
-    """
-    G = all_mutations(n)
-    C = G.connected_components()
-    M = [dyck_to_coxeter_matrix(x[0]) for x in C]
-    return M
 def all_mutations_rel(n):
     """
     Same as before, but I also add or remove relations of length 2.
@@ -301,36 +276,12 @@ def all_mutations_rel(n):
                 edges.add(frozenset([d,calcd]))
     G = Graph([DyckWords(n),[tuple(e) for e in edges]], format = 'vertices_and_edges', multiedges=False)
     return G
-def self_dual_cc(n):
-    """
-    return the list of connected components of the graph of mutations+rel of length 2 that contain a symmetric dyck path
-    """
-    G = all_mutations_rel(n)
-    C = G.connected_components()
-    r = []
-    for M in C:
-        boolM = False
-        for d in M:
-            if d.reverse() in M:
-                boolM = True
-                break
-        r.append((M,boolM))
-    return r
-def bad_cc(n):
-    r = self_dual_cc(n)
-    rb = [x[0] for x in r if not x[1]]
-    def which_comp(d):
-        for i in range(len(rb)):
-            B = rb[i]
-            if d in B:
-                return i
-    for B in rb:
-        print("----")
-        targets = {d.reverse() for d in B}
-        res = [which_comp(t) for t in targets]
-        print(set(res))
-    return rb
-# On a besoin des relations de l'algèbre pour définir la notion de couple de sommets admissibles.
+
+# Here we implement the main result of
+# Tobias Fernando Pinto's PhD thesis.
+# We start with an acyclic Nakayama algebra,
+# here a Dyck path, and an admissible vertex,
+# and we construct an incidence algebra derived equivalent to the Nakayama algebra.
 def admissible_vertices(d,strong=True):
     """
     return the admissible vertices of the Nakayama algebra A associated to d.
@@ -365,20 +316,11 @@ def admissible_vertices(d,strong=True):
     return admissible
 def partition(d,vec):
     """
-    d is a Dyck path and vec an admissible vector. Return the partition associated to it. 
+    d is a Dyck path and vec an admissible vector. Return the poset of Tobias Fernando Pinto. It is derived equivalent to the Nakayama algebra.
     vec = (a,b)
-    to construct it we look at the path p(1,n) 1->n and we split it as
-    p(1,n)=u = p(1,a)p(a,b)p(b,n) = v
-    M+ is a partition of 1,a-1
-    M- is a partition of b+1,n
-    M_0 = [a,b] the interval a,b.
-    to construct M- we write p(b,n) = v_1...v_t where v_i are not relation in our algebra and v_ialpha is a relation for any non trivial path. 
-    Then M-_1 = [b+1,t(v_1)], [t(v_1)+1,t(v_2)] etc
-    
-    to construct M+, we write p(1,n) = u_s...u_1 where u_i are not relation and alpha u_i is a relation. 
-    Then M_+ = [source(u_i),source(u_i+1)-1] 
-    
-    to access relations we use the Kupish series i+c[i] is the minimal relation starting at i. Convetion, it is a relation if i+c[i] is a vertex of our quiver. 
+    sage: d = DyckWord([1,1,1,0,1,0,0,0])
+    sage: partition(d,(1,1))
+    Finite poset containing 5 elements
     """
     c = dyck_to_kupish(d)
     n = len(c)
@@ -473,7 +415,7 @@ def partition(d,vec):
     return Poset((range(1,n+1),rel_pos))
 def all_posets(d):
     """
-    return all thje posets derived equivalent to d
+    return all the posets derived equivalent to d
     """
     ad = admissible_vertices(d)
     res = []
@@ -481,35 +423,6 @@ def all_posets(d):
         P = partition(d,v)
         res.append([P,v])
     return res
-def random_test(n):
-    """
-    test la fonction d'avant 
-    avec un chemin de dyck de taille n
-    """
-    D = DyckWords(n)
-    d = D.random_element()
-    g = dyck_to_coxeter(d)
-    ad = admissible_vertices(d)
-    for v in ad:
-        P = partition(d,v)
-        if not g== P.coxeter_polynomial():
-            return v
-    return True
-def random_self_dual(n):
-    """
-    test la fonction d'avant 
-    avec un chemin de dyck de taille n
-    """
-    D = DyckWords(n)
-    d = D.random_element()
-    g = dyck_to_coxeter(d)
-    ad = admissible_vertices(d)
-    res = []
-    res2 = []
-    for v in ad:
-        P = partition(d,v)
-        print(P.is_self_dual())
-        res.append(P)
-    return res
+
 
 
